@@ -26,7 +26,7 @@ const LOGIN_TEXT_FALLBACK = {
     signInButton: 'Iniciar Sesión',
     signingIn: 'Iniciando sesión...',
     noAccount: '¿No tienes cuenta?',
-    createAdvisorAccount: 'Crear cuenta de asesor',
+    createAdvisorAccount: 'Crear cuenta',
     footer: '© 2025 CONECTIA. Todos los derechos reservados.',
     fromPlans: {
       successBegins: 'Tu éxito comienza aquí',
@@ -53,7 +53,7 @@ const LOGIN_TEXT_FALLBACK = {
     signInButton: 'Sign In',
     signingIn: 'Signing in...',
     noAccount: "Don't have an account?",
-    createAdvisorAccount: 'Create advisor account',
+    createAdvisorAccount: 'Create account',
     footer: '© 2025 CONECTIA. All rights reserved.',
     fromPlans: {
       successBegins: 'Your success starts here',
@@ -207,7 +207,7 @@ function LoginContent() {
               </p>
             </div>
           ) : (
-            <p className="text-[#4A4F57] text-lg font-medium">
+            <p className="text-[#4A4F57] text-lg font-medium uppercase tracking-wide">
               {loginText.title}
             </p>
           )}

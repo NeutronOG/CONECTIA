@@ -4,6 +4,8 @@ import React, { createContext, useContext, useState, useEffect, useRef } from 'r
 import { supabase } from '@/lib/supabase/client'
 import { users as mockUsers } from '@/data/internal-users'
 import { logAudit } from '@/lib/audit-log'
+import { MENSAJE_CUENTA_PENDIENTE } from '@/lib/cuentas'
+import type { Session } from '@supabase/supabase-js'
 
 interface User {
   id: string
@@ -19,7 +21,7 @@ interface User {
 interface AuthContextType {
   user: User | null
   login: (email: string, password: string) => Promise<User | null>
-  signup: (email: string, password: string, userData: Partial<User>) => Promise<void>
+  signup: (email: string, password: string, userData: Partial<User> & { aceptaLegal?: boolean }) => Promise<void>
   logout: () => Promise<void>
   isAuthenticated: boolean
   loading: boolean
@@ -29,19 +31,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 const MOCK_USER_STORAGE_KEY = 'conectia_mock_user'
 
-// Las cuentas de Supabase Auth también necesitan la cookie que valida la API
-const abrirSesionServidor = (accessToken?: string) => accessToken
-  ? fetch('/api/auth/sesion', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accessToken }),
-    }).catch(() => undefined)
-  : undefined
-
-interface AuthUserFallback {
-  id: string
-  email?: string | null
-}
+class CuentaPendienteError extends Error {}
 
 function isAbortLikeError(error: unknown) {
   if (!error || typeof error !== 'object') return false
@@ -83,17 +73,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return
       }
 
-      if (session?.user) {
-        await loadUserProfile(session.user.id, {
-          id: session.user.id,
-          email: session.user.email,
-        })
-      } else {
-        // Solo limpiar si no hay mock user guardado
-        const savedMockUser = localStorage.getItem(MOCK_USER_STORAGE_KEY)
-        if (!savedMockUser) {
-          setUser(null)
-        }
+      // Con sesión, el perfil lo cargan checkUser (al abrir) y login(): si aquí también se
+      // validara, dos verificaciones en paralelo se pisarían al cerrar una cuenta sin activar.
+      if (session?.user) return
+
+      // Solo limpiar si no hay mock user guardado
+      const savedMockUser = localStorage.getItem(MOCK_USER_STORAGE_KEY)
+      if (!savedMockUser) {
+        setUser(null)
       }
       if (mountedRef.current) {
         setLoading(false)
@@ -130,15 +117,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       // Si no hay mock user, verificar sesión de Supabase
       const { data: { session } } = await supabase.auth.getSession()
-      if (session?.user) {
-        await abrirSesionServidor(session.access_token)
-        await loadUserProfile(session.user.id, {
-          id: session.user.id,
-          email: session.user.email,
-        })
-      }
+      if (session?.user) await cargarSesionSupabase(session)
     } catch (error) {
-      if (!isAbortLikeError(error)) {
+      if (!isAbortLikeError(error) && !(error instanceof CuentaPendienteError)) {
         console.error('Error checking user:', error)
       }
     } finally {
@@ -148,98 +129,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const loadUserProfile = async (userId: string, fallbackAuthUser?: AuthUserFallback) => {
+  // Las cuentas de Supabase Auth abren la cookie que valida la API y reciben su perfil del
+  // servidor; si la cuenta no está activa se cierra la sesión.
+  const cargarSesionSupabase = async (session: Session): Promise<User> => {
     const requestId = ++profileRequestIdRef.current
+    const res = await fetch('/api/auth/sesion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken: session.access_token }),
+    })
+    const data = await res.json().catch(() => ({}))
 
-    try {
-      const { data: profile, error } = await supabase
-        .from('usuarios')
-        .select('*')
-        .eq('id', userId)
-        .single()
-
-      if (requestId !== profileRequestIdRef.current || !mountedRef.current) {
-        return
-      }
-
-      if (error) {
-        if (isAbortLikeError(error)) {
-          return
-        }
-
-        console.error('Error loading profile:', error)
-
-        if (fallbackAuthUser) {
-          setUser({
-            id: fallbackAuthUser.id,
-            email: fallbackAuthUser.email || '',
-            role: 'cliente',
-          })
-        }
-
-        return
-      }
-
-      setUser({
-        id: profile.id,
-        email: profile.email,
-        nombre: profile.nombre || undefined,
-        role: profile.role as 'admin' | 'propietario' | 'asesor' | 'cliente',
-        telefono: profile.telefono || undefined,
-        avatar: profile.avatar || undefined,
-      })
-    } catch (error) {
-      if (!isAbortLikeError(error)) {
-        console.error('Error loading user profile:', error)
-      }
+    if (!res.ok) {
+      await supabase.auth.signOut().catch(() => {})
+      if (mountedRef.current) setUser(null)
+      if (data.pendiente) throw new CuentaPendienteError(MENSAJE_CUENTA_PENDIENTE)
+      throw new Error(res.status === 429 ? 'Demasiados intentos. Espera un minuto.' : 'Credenciales inválidas')
     }
+
+    const perfil = data.perfil as User
+    if (requestId === profileRequestIdRef.current && mountedRef.current) setUser(perfil)
+    return perfil
   }
 
-  const signup = async (email: string, password: string, userData: Partial<User>) => {
-    try {
-      // Crear usuario en Supabase Auth
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-      })
-
-      if (error) {
-        console.error('Supabase signup error:', error)
-        throw new Error(error.message || 'Error al crear la cuenta')
-      }
-
-      if (!data.user) {
-        throw new Error('No se pudo crear la cuenta')
-      }
-
-      // Crear perfil del usuario en la tabla usuarios
-      const { error: profileError } = await supabase
-        .from('usuarios')
-        .insert({
-          id: data.user.id,
-          email: email,
-          nombre: userData.nombre || '',
-          telefono: userData.telefono || '',
-          role: 'cliente', // Por defecto todos los nuevos usuarios son clientes
-        })
-
-      if (profileError) {
-        console.error('Error creating profile:', profileError)
-        // No lanzar error aquí, el usuario ya fue creado en auth
-      }
-
-      // Establecer el usuario en el estado
-      setUser({
-        id: data.user.id,
-        email: email,
-        nombre: userData.nombre,
-        role: 'cliente',
-        telefono: userData.telefono,
-      })
-
-    } catch (error: any) {
-      console.error('Error en signup:', error)
-      throw new Error(error.message || 'Error al crear la cuenta')
+  // Crea la cuenta inactiva; no inicia sesión hasta que la activen.
+  const signup = async (email: string, password: string, userData: Partial<User> & { aceptaLegal?: boolean }) => {
+    const res = await fetch('/api/auth/registro', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, nombre: userData.nombre, telefono: userData.telefono, aceptaLegal: userData.aceptaLegal }),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(res.status === 429 ? 'Demasiados intentos. Espera un minuto.' : data.error || 'Error al crear la cuenta')
     }
   }
 
@@ -316,15 +238,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error('No se pudo iniciar sesión')
       }
 
-      await abrirSesionServidor(data.session?.access_token)
-
-      // Cargar perfil del usuario desde Supabase
-      await loadUserProfile(data.user.id, {
-        id: data.user.id,
-        email: data.user.email,
-      })
-      
-      return user
+      if (!data.session) throw new Error('No se pudo iniciar sesión')
+      return await cargarSesionSupabase(data.session)
     } catch (error: any) {
       console.error('Error en login:', error)
       throw new Error(error.message || 'Credenciales inválidas')

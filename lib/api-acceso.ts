@@ -8,6 +8,7 @@ const EQUIPO = ['admin', 'asesor', 'empresa']
 // Las rutas de n8n, Telegram y el webhook de Stripe validan su propio secreto.
 const PUBLICAS: { ruta: string; metodos?: string[] }[] = [
   { ruta: '/api/auth/sesion' },
+  { ruta: '/api/auth/registro', metodos: ['POST'] },
   { ruta: '/api/propiedades', metodos: ['GET'] },
   { ruta: '/api/anuncios' },
   { ruta: '/api/contacto-asesor' },
@@ -52,6 +53,7 @@ export function tieneAcceso(sesion: Sesion, pathname: string, metodo: string) {
 // Peticiones por minuto, por IP. Protege contra fuerza bruta y abuso de costos (IA, mapas, correo).
 export const LIMITES: { ruta: string; porMinuto: number }[] = [
   { ruta: '/api/auth/sesion', porMinuto: 10 },
+  { ruta: '/api/auth/registro', porMinuto: 5 },
   { ruta: '/api/contacto-asesor', porMinuto: 5 },
   { ruta: '/api/stripe/create-checkout-session', porMinuto: 10 },
   { ruta: '/api/ai/chat', porMinuto: 20 },

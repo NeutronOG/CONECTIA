@@ -187,7 +187,7 @@ export function BrokerPipelineBancario() {
             <span className="w-8 h-8 bg-conectia-gold/15 rounded-lg flex items-center justify-center">
               <Landmark className="h-4 w-4 text-conectia-gold" />
             </span>
-            Pipeline Ara Brokers · <span className="capitalize">{mes}</span>
+            Pipeline Ara Brokers · {mes}
           </h2>
           <p className="text-xs text-gray-400 flex items-center gap-1.5">
             <CalendarClock className="h-3.5 w-3.5" /> Edita cualquier celda; se guarda al salir del campo.

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { MENSAJE_CUENTA_PENDIENTE } from '@/lib/cuentas'
 import { abrirSesion, cerrarSesion, credencialesValidas, sesionActual, usuarioInterno } from '@/lib/sesion'
 
 const supabaseAdmin = createClient(
@@ -22,7 +23,8 @@ export async function GET() {
 }
 
 // POST { email, password } → usuario interno
-// POST { accessToken } → cuenta de Supabase Auth; el rol sale de la tabla usuarios y nunca da acceso de admin
+// POST { accessToken } → cuenta de Supabase Auth; el rol sale de la tabla usuarios y nunca da acceso de admin.
+// Responde el perfil para que el navegador no dependa de leer la tabla usuarios.
 export async function POST(request: Request) {
   try {
     const body = await request.json()
@@ -33,10 +35,24 @@ export async function POST(request: Request) {
       if (error || !data.user || !email || usuarioInterno(email)) {
         return NextResponse.json({ error: 'Credenciales inválidas' }, { status: 401 })
       }
-      const { data: perfil } = await supabaseAdmin.from('usuarios').select('role').eq('id', data.user.id).maybeSingle()
-      const role = perfil?.role && perfil.role !== 'admin' ? perfil.role : 'cliente'
+      const { data: perfil } = await supabaseAdmin.from('usuarios').select('*').eq('id', data.user.id).maybeSingle()
+      // Sin perfil o sin activar: la cuenta existe pero no entra
+      if (!perfil || perfil.activo === false) {
+        return NextResponse.json({ error: MENSAJE_CUENTA_PENDIENTE, pendiente: true }, { status: 403 })
+      }
+      const role = perfil.role && perfil.role !== 'admin' ? perfil.role : 'cliente'
       await abrirSesion({ email, role })
-      return NextResponse.json({ success: true })
+      return NextResponse.json({
+        perfil: {
+          id: data.user.id,
+          email,
+          nombre: perfil.nombre || undefined,
+          role,
+          telefono: perfil.telefono || undefined,
+          avatar: perfil.avatar || undefined,
+          plan: perfil.plan || undefined,
+        },
+      })
     }
 
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
