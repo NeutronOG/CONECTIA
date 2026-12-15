@@ -61,8 +61,8 @@ export const subscriptionPlans: SubscriptionPlan[] = [
     name: 'Plan Core',
     displayName: 'Core',
     description: 'Perfecto para comenzar tu carrera como asesor inmobiliario',
-    price: 99,
-    priceText: '$99 MXN/mes',
+    price: 0,
+    priceText: 'Gratis',
     maxProperties: 6,
     features: [
       'Hasta 6 propiedades activas',

@@ -29,9 +29,19 @@ export default function PlanesPage() {
 
   const handleSelectPlan = async (planId: string) => {
     if (planId === 'core') {
-      toast.info(t('panelAsesor.planes.alreadyOnCore'), {
-        description: t('panelAsesor.planes.currentPlan')
-      })
+      if (user?.plan) {
+        toast.info(t('panelAsesor.planes.alreadyOnCore'), {
+          description: t('panelAsesor.planes.currentPlan')
+        })
+        return
+      }
+      // El plan básico es gratuito: se activa sin pasar por Stripe
+      setLoading(true)
+      const response = await fetch('/api/asesor/plan', { method: 'POST' })
+      if (response.ok) { window.location.assign('/panel-asesor'); return }
+      const data = await response.json().catch(() => ({}))
+      toast.error(data.error || t('panelAsesor.planes.errors.tryAgain'))
+      setLoading(false)
       return
     }
 

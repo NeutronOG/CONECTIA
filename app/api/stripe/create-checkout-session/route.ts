@@ -18,9 +18,8 @@ export async function POST(req: NextRequest) {
     let unitAmount = 0
 
     if (planId === 'core') {
-      planName = 'Plan Core - CONECTIA'
-      planDescription = 'Hasta 6 propiedades activas'
-      unitAmount = 9900 // $99.00 MXN en centavos
+      // El plan básico es gratuito: se activa con /api/asesor/plan, sin cobro
+      return NextResponse.json({ error: 'El plan básico es gratuito; no requiere pago.' }, { status: 400 })
     } else if (planId === 'elite') {
       planName = 'Plan Elite - CONECTIA'
       planDescription = 'Propiedades ilimitadas + Asistente con IA'

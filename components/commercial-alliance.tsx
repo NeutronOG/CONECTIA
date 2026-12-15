@@ -31,7 +31,8 @@ const ALLIANCE_EN: Record<string, string> = {
     'Acceso a la plataforma web': 'Web platform access', 'Asistente con Inteligencia Artificial': 'Artificial Intelligence assistant',
     'Prioridad en soporte': 'Priority support', 'Acceso a herramientas exclusivas': 'Access to exclusive tools',
     'Marketing automatizado': 'Automated marketing', 'Análisis predictivo de mercado': 'Predictive market analysis',
-    'Seleccionar Plan': 'Select Plan', 'Procesando...': 'Processing...'
+    'Seleccionar Plan': 'Select Plan', 'Procesando...': 'Processing...',
+    'Gratis': 'Free', 'Activar gratis': 'Activate for free'
 }
 
 export function CommercialAlliance() {
@@ -59,6 +60,20 @@ export function CommercialAlliance() {
         }
         setLoading(true)
         setSelectedPlanId(planId)
+        // El plan básico es gratuito: se activa sin pasar por Stripe
+        if (planId === 'core') {
+            try {
+                const response = await fetch('/api/asesor/plan', { method: 'POST' })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'No se pudo activar el plan')
+                window.location.href = '/panel-asesor'
+            } catch (error: any) {
+                toast.error('No se pudo activar el plan', { description: error.message })
+                setLoading(false)
+                setSelectedPlanId(null)
+            }
+            return
+        }
         try {
             const response = await fetch('/api/stripe/create-checkout-session', {
                 method: 'POST',
@@ -80,8 +95,8 @@ export function CommercialAlliance() {
         {
             id: "core",
             name: "Plan Cimientos",
-            price: "$99",
-            period: "/mes",
+            price: "Gratis",
+            period: "",
             properties: "Hasta 6 propiedades",
             description: "Comienza a construir tu carrera como asesor inmobiliario.",
             features: [
@@ -321,7 +336,7 @@ export function CommercialAlliance() {
                                     </CardHeader>
                                     <CardContent className="flex-grow">
                                         <div className="mb-6">
-                                            <span className={`text-4xl font-black ${plan.priceColor}`}>{plan.price}</span>
+                                            <span className={`text-4xl font-black ${plan.priceColor}`}>{tr(plan.price)}</span>
                                             <span className={`ml-2 font-medium text-sm ${plan.periodColor}`}>{tr(plan.period)}</span>
                                             <div className={`mt-2 text-sm ${plan.propColor}`}>{tr(plan.properties)}</div>
                                             {isTeam && (
@@ -346,7 +361,7 @@ export function CommercialAlliance() {
                                             {loading && selectedPlanId === plan.id ? (
                                                 <><CircleNotch className="h-5 w-5 mr-2 animate-spin" weight="bold" />{tr('Procesando...')}</>
                                             ) : (
-                                                tr('Seleccionar Plan')
+                                                tr(plan.id === 'core' ? 'Activar gratis' : 'Seleccionar Plan')
                                             )}
                                         </Button>
                                     </CardFooter>
