@@ -26,7 +26,6 @@ import {
   Receipt,
   UserCheck
 } from 'lucide-react'
-import { OwnerSubmissionsStorage } from '@/lib/owner-submissions-storage'
 import { formatPropertyLocation } from '@/lib/property-extra-fields'
 
 interface Asesor {
@@ -58,6 +57,7 @@ export default function PanelAdminPage() {
   const [asesores, setAsesores] = useState<Asesor[]>([])
   const [propiedades, setPropiedades] = useState<PropiedadDB[]>([])
   const [loading, setLoading] = useState(true)
+  const [submissionsStats, setSubmissionsStats] = useState({ total: 0, pending: 0 })
 
   useEffect(() => {
     if (!isAuthenticated || user?.role !== 'admin') {
@@ -65,6 +65,13 @@ export default function PanelAdminPage() {
       return
     }
     loadData()
+    fetch('/api/admin/solicitudes-propietario')
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        const solicitudes: { status: string }[] = data?.solicitudes || []
+        setSubmissionsStats({ total: solicitudes.length, pending: solicitudes.filter(s => s.status === 'pending').length })
+      })
+      .catch(() => {})
   }, [user, isAuthenticated, router])
 
   const loadData = async () => {
@@ -97,7 +104,6 @@ export default function PanelAdminPage() {
 
   const totalPropiedades = propiedades.length
   const totalAsesores = asesores.length
-  const submissionsStats = OwnerSubmissionsStorage.getStats()
 
   const propiedadesDisponibles = propiedades.filter(p => p.status === 'Disponible').length
   const propiedadesExclusivas = propiedades.filter(p => p.status === 'Exclusiva').length

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
+import { AvisosTelegram } from '@/components/avisos-telegram'
 
 type EventType = 'renta' | 'venta' | 'apartado' | 'visita' | 'reunion' | 'otro'
 type CalendarEvent = { id: number; asesor_email: string; asesor_nombre: string; titulo: string; fecha: string; hora: string; tipo: EventType; descripcion: string; meses_antes: number }
@@ -167,6 +168,7 @@ export default function CalendarioAsesorPage() {
           <div className="mt-5 flex flex-wrap gap-3"><Button disabled={isSaving} type="submit" className="h-10 rounded-xl bg-[#17313A] px-5 font-bold text-white hover:bg-[#294952]">{isSaving ? 'Guardando…' : 'Guardar evento'}</Button><Button type="button" variant="ghost" onClick={() => setShowForm(false)} className="h-10 rounded-xl px-4 font-semibold text-[#526168] hover:bg-[#F3F1ED] hover:text-[#17313A]">Cancelar</Button></div>
         </form>}
 
+        <AvisosTelegram className="mt-6" descripcion="Te avisamos el día del evento y en la fecha de su recordatorio." />
         {reminderEvents.length > 0 && <section className="mt-6 flex gap-4 rounded-2xl border border-[#E9D6A7] bg-[#FFF9E9] p-4 text-[#674E15]"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#F7E6B8]"><BellRing className="size-5" /></span><div><p className="font-bold">Tienes {reminderEvents.length} recordatorio{reminderEvents.length === 1 ? '' : 's'} por atender</p><p className="mt-1 text-sm text-[#7B682E]">{reminderEvents.slice(0, 2).map(event => `${event.titulo} · ${reminderLabel(event)}`).join('  /  ')}{reminderEvents.length > 2 ? '…' : ''}</p></div></section>}
 
         <div className="mt-6 grid gap-6 xl:grid-cols-[390px_minmax(0,1fr)]">

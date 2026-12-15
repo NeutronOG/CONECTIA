@@ -16,6 +16,9 @@ import { validateReservation } from "@/lib/property-reservation"
 import { PUBLIC_PROPERTY_CATEGORIES } from "@/lib/property-categories"
 import { useLanguage } from "@/lib/i18n"
 import { formatPropertyLocation, isVideoUrl } from "@/lib/property-extra-fields"
+import { CARACTERISTICAS_PROPIEDAD } from "@/lib/caracteristicas"
+import { CREDITOS_CON_INFONAVIT, ESTADOS_MX } from "@/lib/mexico"
+import { SelectorUbicacion } from "@/components/mapa"
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024
@@ -156,31 +159,7 @@ export function PropertyForm({ initialData, asesorEmail, asesorNombre, onSubmit,
   ]
 
   // Lista de características (características propias de la propiedad)
-  const caracteristicasDisponibles = [
-    "Tinaco",
-    "Aljibe",
-    "Calentador solar",
-    "Hidroneumático",
-    "Bodega",
-    "Cuarto de servicio",
-    "Cuarto de lavado",
-    "Sala de televisión",
-    "Cuarto de máquinas",
-    "Penthouse",
-    "Sistema de sonido Bose",
-    "Spa",
-    "Bomba de calor",
-    "Celda eléctrica",
-    "Panel solar",
-    "Mini split",
-    "Jardín privado",
-    "Balcón",
-    "Chimenea",
-    "Cocina equipada",
-    "Aire acondicionado",
-    "Calefacción",
-    "Jacuzzi"
-  ]
+  const caracteristicasDisponibles = CARACTERISTICAS_PROPIEDAD
 
   const toggleAmenidad = (amenidad: string) => {
     setAmenidadesSeleccionadas(prev =>
@@ -241,6 +220,10 @@ export function PropertyForm({ initialData, asesorEmail, asesorNombre, onSubmit,
     }
     if (!formData.ciudad?.trim()) {
       alert('Por favor ingresa la ciudad de la propiedad')
+      return
+    }
+    if (!formData.estado?.trim()) {
+      alert('Por favor selecciona el estado de la propiedad')
       return
     }
     if (!formData.precio || formData.precio <= 0) {
@@ -366,6 +349,10 @@ export function PropertyForm({ initialData, asesorEmail, asesorNombre, onSubmit,
         fondo: formData.fondo || undefined,
         colonia: formData.colonia?.trim() || undefined,
         ciudad: formData.ciudad?.trim() || undefined,
+        estado: formData.estado || undefined,
+        latitud: formData.latitud,
+        longitud: formData.longitud,
+        aceptaInfonavit: formData.aceptaInfonavit === true,
         antiguedad: formData.antiguedad || undefined,
         gravamen: formData.gravamen || undefined,
         amenidades: amenidadesSeleccionadas,
@@ -532,7 +519,7 @@ export function PropertyForm({ initialData, asesorEmail, asesorNombre, onSubmit,
         [copy.publicCategory, categoriaLabel],
         [copy.status, formData.status],
         [formData.unidadSuperficie === 'Hectáreas' ? 'Precio por m² (MXN)' : 'Precio (MXN)', formData.precio ? `$${formData.precio.toLocaleString('es-MX')}` : ''],
-        [copy.location, formatPropertyLocation({ ubicacion: formData.ubicacion || '', colonia: formData.colonia, ciudad: formData.ciudad })],
+        [copy.location, formatPropertyLocation({ ubicacion: formData.ubicacion || '', colonia: formData.colonia, ciudad: formData.ciudad, estado: formData.estado })],
       ],
     },
     {
@@ -553,6 +540,7 @@ export function PropertyForm({ initialData, asesorEmail, asesorNombre, onSubmit,
       title: 'Condiciones',
       rows: [
         [copy.creditType, formData.tipoCredito],
+        ['Infonavit', formData.aceptaInfonavit ? 'Acepta crédito Infonavit' : ''],
         [copy.age, formData.antiguedad],
         [copy.lien, formData.gravamen ? gravamenLabel[formData.gravamen] : ''],
         ...(usaComisionPorcentual(formData) ? [['Comisión', `${formData.comisionAsesorPct || 4}%`] as [string, string]] : []),
@@ -735,8 +723,30 @@ export function PropertyForm({ initialData, asesorEmail, asesorNombre, onSubmit,
                 required
                 value={(formData as any).ciudad || ''}
                 onChange={(e) => setFormData({ ...formData, ciudad: e.target.value } as any)}
-                placeholder="Ej: León, Guanajuato"
+                placeholder="Ej: León"
                 className={inputClass}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="estado" className={labelClass}>Estado *</Label>
+              <Select value={formData.estado || ''} onValueChange={(value) => setFormData({ ...formData, estado: value })}>
+                <SelectTrigger id="estado" className={selectTriggerClass}>
+                  <SelectValue placeholder="Selecciona el estado" />
+                </SelectTrigger>
+                <SelectContent className={selectContentClass}>
+                  {ESTADOS_MX.map(estado => <SelectItem key={estado} value={estado} className={selectItemClass}>{estado}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2 md:col-span-2">
+              <Label className={labelClass}>Ubicación en el mapa</Label>
+              <SelectorUbicacion
+                latitud={formData.latitud}
+                longitud={formData.longitud}
+                direccion={[formData.ubicacion, formData.colonia, formData.ciudad, formData.estado].filter(Boolean).join(', ')}
+                onCambio={(latitud, longitud) => setFormData(prev => ({ ...prev, latitud, longitud }))}
               />
             </div>
 
@@ -1093,7 +1103,12 @@ export function PropertyForm({ initialData, asesorEmail, asesorNombre, onSubmit,
               <Label htmlFor="tipoCredito" className={labelClass}>{copy.creditType}</Label>
               <Select
                 value={(formData as any).tipoCredito || ''}
-                onValueChange={(value) => setFormData({ ...formData, tipoCredito: value } as any)}
+                onValueChange={(value) => setFormData({
+                  ...formData,
+                  tipoCredito: value,
+                  // Los créditos que incluyen Infonavit marcan la casilla automáticamente
+                  aceptaInfonavit: CREDITOS_CON_INFONAVIT.includes(value) ? true : formData.aceptaInfonavit,
+                } as any)}
               >
                 <SelectTrigger className={selectTriggerClass}>
                   <SelectValue placeholder="Selecciona tipo de crédito" />
@@ -1110,6 +1125,19 @@ export function PropertyForm({ initialData, asesorEmail, asesorNombre, onSubmit,
                   <SelectItem value="No aplica" className={selectItemClass}>No aplica</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label className={labelClass}>Infonavit</Label>
+              <label className="flex items-center gap-3 rounded-xl border border-[#17313A]/15 dark:border-white/10 px-3 py-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.aceptaInfonavit === true}
+                  onChange={(e) => setFormData({ ...formData, aceptaInfonavit: e.target.checked })}
+                  className="h-4 w-4 accent-[#17313A]"
+                />
+                <span className="text-sm text-[#17313A] dark:text-white">Acepta crédito Infonavit</span>
+              </label>
             </div>
 
             <div className="space-y-2">

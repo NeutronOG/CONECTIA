@@ -25,6 +25,10 @@ export interface Propiedad {
   fondo?: number
   colonia?: string
   ciudad?: string
+  estado?: string
+  latitud?: number
+  longitud?: number
+  aceptaInfonavit?: boolean
   antiguedad?: string
   gravamen?: string
   observaciones?: string

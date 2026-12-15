@@ -69,7 +69,8 @@ export function PropertyFilters({ onFiltersChange, isOpen, onToggle }: PropertyF
     bathrooms: "",
     areaRange: [0, 1000],
     amenities: [] as string[],
-    status: ""
+    status: "",
+    infonavit: false
   })
 
   const propertyTypes = [
@@ -179,7 +180,8 @@ export function PropertyFilters({ onFiltersChange, isOpen, onToggle }: PropertyF
       bathrooms: "",
       areaRange: [0, 1000],
       amenities: [],
-      status: ""
+      status: "",
+      infonavit: false
     }
     setFilters(clearedFilters)
     onFiltersChange(clearedFilters)
@@ -368,6 +370,19 @@ export function PropertyFilters({ onFiltersChange, isOpen, onToggle }: PropertyF
               </Select>
             </div>
 
+            {/* Infonavit */}
+            <div className="flex items-center gap-2 py-1">
+              <Checkbox
+                id="filtro-infonavit"
+                checked={filters.infonavit}
+                onCheckedChange={(v) => handleFilterChange("infonavit", v === true)}
+                className="border-[#B0ACA6]/40 data-[state=checked]:bg-[var(--conectia-arcilla)] data-[state=checked]:border-[var(--conectia-arcilla)]"
+              />
+              <label htmlFor="filtro-infonavit" className="text-xs font-semibold text-[#EAE4DD] cursor-pointer">
+                {language === 'es' ? 'Acepta crédito Infonavit' : 'Accepts Infonavit credit'}
+              </label>
+            </div>
+
             {/* Amenities */}
             <div className="space-y-2">
               <label className="text-[10px] uppercase tracking-widest font-semibold text-[#A9DCE6]">{copy.amenities}</label>
@@ -387,7 +402,7 @@ export function PropertyFilters({ onFiltersChange, isOpen, onToggle }: PropertyF
             </div>
 
             {/* Active Filters */}
-            {(filters.search || filters.location || filters.propertyType || filters.surfaceUnit || filters.amenities.length > 0) && (
+            {(filters.search || filters.location || filters.propertyType || filters.surfaceUnit || filters.infonavit || filters.amenities.length > 0) && (
               <div className="pt-3" style={{ borderTop: '1px solid rgba(234,228,221,0.12)' }}>
                 <p className="text-[10px] uppercase tracking-widest font-semibold text-[#A9DCE6] mb-2">{copy.active}</p>
                 <div className="flex flex-wrap gap-1.5">

@@ -15,6 +15,8 @@ import { useAuth } from "@/contexts/auth-context"
 import { useLanguage } from "@/lib/i18n"
 import { useCurrency } from "@/lib/currency-provider"
 import { translatePropertyTitle, translatePropertyValue } from "@/lib/i18n/property-localization"
+import { formatPropertyLocation } from "@/lib/property-extra-fields"
+import { Mapa } from "@/components/mapa"
 
 export default function PropiedadesPage() {
   const { language, t } = useLanguage()
@@ -75,6 +77,9 @@ export default function PropiedadesPage() {
 
       // Status filter
       if (filters.status && propiedad.status !== filters.status) return false
+
+      // Infonavit
+      if (filters.infonavit && !propiedad.aceptaInfonavit) return false
 
       // Amenities filter
       if (filters.amenities && filters.amenities.length > 0) {
@@ -345,19 +350,42 @@ export default function PropiedadesPage() {
                 </div>
               )}
 
-              {/* Map View */}
-              {viewMode === 'map' && (
-                <div className="bg-[#17313A]/[0.10] dark:bg-white/[0.03] backdrop-blur-md border border-[#17313A]/20 dark:border-white/10 rounded-[24px] shadow-lg overflow-hidden">
-                  <div className="h-96 bg-[#EAE4DD] dark:bg-[#0F2027] flex items-center justify-center">
-                    <div className="text-center text-[#17313A]/60 dark:text-[#B0ACA6]">
-                      <Map className="h-16 w-16 mx-auto mb-4 text-[var(--conectia-arcilla)]" />
-                      <h3 className="text-lg font-semibold mb-2 text-[#17313A] dark:text-white">{t('properties.mapView.title')}</h3>
-                      <p className="text-[#4A4F57] dark:text-[#17313A]/60 dark:text-[#B0ACA6]">{t('properties.mapView.subtitle')}</p>
-                      <p className="text-sm mt-2 text-[#4A4F57] dark:text-[#B0ACA6]">{t('properties.mapView.comingSoon')}</p>
-                    </div>
+              {/* Map View: todas las propiedades filtradas que tienen ubicación */}
+              {viewMode === 'map' && (() => {
+                const conUbicacion = filteredAndSortedProperties.filter(p => p.latitud !== undefined && p.longitud !== undefined)
+                return (
+                  <div className="bg-[#17313A]/[0.10] dark:bg-white/[0.03] backdrop-blur-md border border-[#17313A]/20 dark:border-white/10 rounded-[24px] shadow-lg overflow-hidden">
+                    {conUbicacion.length > 0 ? (
+                      <Mapa
+                        altura={560}
+                        puntos={conUbicacion.map(p => ({
+                          id: p.id,
+                          latitud: p.latitud!,
+                          longitud: p.longitud!,
+                          titulo: translatePropertyTitle(p.titulo, language),
+                          detalle: [p.precioTexto, formatPropertyLocation(p)].filter(Boolean).join(' · '),
+                          href: `/propiedades/${p.id}`,
+                        }))}
+                      />
+                    ) : (
+                      <div className="h-96 bg-[#EAE4DD] dark:bg-[#0F2027] flex items-center justify-center">
+                        <div className="text-center text-[#17313A]/60 dark:text-[#B0ACA6]">
+                          <Map className="h-16 w-16 mx-auto mb-4 text-[var(--conectia-arcilla)]" />
+                          <h3 className="text-lg font-semibold mb-2 text-[#17313A] dark:text-white">{t('properties.mapView.title')}</h3>
+                          <p className="text-[#4A4F57] dark:text-[#B0ACA6]">{language === 'es' ? 'Ninguna de estas propiedades tiene ubicación en el mapa todavía.' : 'None of these properties has a map location yet.'}</p>
+                        </div>
+                      </div>
+                    )}
+                    {conUbicacion.length > 0 && conUbicacion.length < filteredAndSortedProperties.length && (
+                      <p className="px-4 py-2 text-xs text-[#4A4F57] dark:text-[#B0ACA6]">
+                        {language === 'es'
+                          ? `${conUbicacion.length} de ${filteredAndSortedProperties.length} propiedades tienen ubicación en el mapa.`
+                          : `${conUbicacion.length} of ${filteredAndSortedProperties.length} properties have a map location.`}
+                      </p>
+                    )}
                   </div>
-                </div>
-              )}
+                )
+              })()}
 
               {/* Pagination */}
               {totalPages > 1 && viewMode !== 'map' && (

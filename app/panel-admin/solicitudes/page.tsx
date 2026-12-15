@@ -3,7 +3,10 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/auth-context'
-import { OwnerSubmissionsStorage, OwnerSubmission } from '@/lib/owner-submissions-storage'
+import type { OwnerSubmission } from '@/lib/owner-submissions-storage'
+import { isSuperUser } from '@/lib/super-users'
+import { AvisosTelegram } from '@/components/avisos-telegram'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -24,21 +27,17 @@ import {
   Inbox
 } from 'lucide-react'
 
+type Solicitud = OwnerSubmission & { fotos?: string[]; estado?: string }
+
 export default function SolicitudesPropietariosPage() {
   const { user, isAuthenticated, loading: authLoading } = useAuth()
   const router = useRouter()
-  const [submissions, setSubmissions] = useState<OwnerSubmission[]>([])
-  const [stats, setStats] = useState({
-    total: 0,
-    pending: 0,
-    contacted: 0,
-    approved: 0,
-    rejected: 0
-  })
+  const [submissions, setSubmissions] = useState<Solicitud[]>([])
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     if (authLoading) return
-    if (!isAuthenticated || user?.role !== 'admin') {
+    if (!isAuthenticated || !isSuperUser(user)) {
       router.push('/login')
       return
     }
@@ -46,22 +45,42 @@ export default function SolicitudesPropietariosPage() {
     loadSubmissions()
   }, [user, isAuthenticated, authLoading, router])
 
-  const loadSubmissions = () => {
-    const allSubmissions = OwnerSubmissionsStorage.getAll()
-    setSubmissions(allSubmissions)
-    setStats(OwnerSubmissionsStorage.getStats())
-  }
-
-  const updateStatus = (id: string, status: OwnerSubmission['status']) => {
-    OwnerSubmissionsStorage.updateStatus(id, status)
-    loadSubmissions()
-  }
-
-  const deleteSubmission = (id: string) => {
-    if (confirm('¿Estás seguro de eliminar esta solicitud?')) {
-      OwnerSubmissionsStorage.delete(id)
-      loadSubmissions()
+  // Los registros llegan desde /propietarios y se guardan en Supabase (solicitudes_propietario)
+  const loadSubmissions = async () => {
+    try {
+      const res = await fetch('/api/admin/solicitudes-propietario')
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.migracionPendiente ? 'Falta correr la migración 20261129_pendientes_reunion.sql en Supabase.' : data.error)
+      setSubmissions(data.solicitudes || [])
+      setLoadError('')
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'No se pudieron cargar las solicitudes')
     }
+  }
+
+  const updateStatus = async (id: string, status: OwnerSubmission['status']) => {
+    setSubmissions(prev => prev.map(s => s.id === id ? { ...s, status } : s))
+    const res = await fetch('/api/admin/solicitudes-propietario', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, status }),
+    })
+    if (!res.ok) { toast.error('No se pudo actualizar la solicitud'); loadSubmissions() }
+  }
+
+  const deleteSubmission = async (id: string) => {
+    if (!confirm('¿Estás seguro de eliminar esta solicitud? También se borrarán sus fotos.')) return
+    const res = await fetch(`/api/admin/solicitudes-propietario?id=${id}`, { method: 'DELETE' })
+    if (!res.ok) { toast.error('No se pudo eliminar la solicitud'); return }
+    setSubmissions(prev => prev.filter(s => s.id !== id))
+  }
+
+  const stats = {
+    total: submissions.length,
+    pending: submissions.filter(s => s.status === 'pending').length,
+    contacted: submissions.filter(s => s.status === 'contacted').length,
+    approved: submissions.filter(s => s.status === 'approved').length,
+    rejected: submissions.filter(s => s.status === 'rejected').length,
   }
 
   const propertyTypeLabels: Record<string, string> = {
@@ -167,7 +186,7 @@ export default function SolicitudesPropietariosPage() {
         {/* Header */}
         <div className="mb-8">
           <button
-            onClick={() => router.push('/panel-admin')}
+            onClick={() => router.push(user?.role === 'admin' ? '/panel-admin' : '/panel-asesor')}
             className="flex items-center gap-2 text-[#B0ACA6] hover:text-white text-sm font-medium mb-3 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -181,6 +200,11 @@ export default function SolicitudesPropietariosPage() {
           </h1>
           <p className="text-sm text-[#B0ACA6] mt-1">Gestiona las solicitudes de registro de propiedades</p>
         </div>
+
+        <AvisosTelegram className="mb-6" descripcion="Te avisamos en cuanto un propietario registre su propiedad." />
+        {loadError && (
+          <div className="mb-6 rounded-2xl border border-orange-500/30 bg-orange-500/10 p-4 text-sm text-orange-300">{loadError}</div>
+        )}
 
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-8">
@@ -265,7 +289,7 @@ export default function SolicitudesPropietariosPage() {
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4 text-sm">
                       <div>
                         <p className="text-[#8A8F97] text-xs mb-0.5">Ubicación</p>
-                        <p className="font-semibold text-white">{submission.neighborhood}, {submission.city}</p>
+                        <p className="font-semibold text-white">{[submission.neighborhood, submission.city, submission.estado].filter(Boolean).join(', ')}</p>
                       </div>
                       <div>
                         <p className="text-[#8A8F97] text-xs mb-0.5">Dirección</p>
@@ -365,6 +389,34 @@ export default function SolicitudesPropietariosPage() {
                       </div>
                     )}
 
+                    {/* Fotos */}
+                    {submission.fotos && submission.fotos.length > 0 && (
+                      <div className="mb-4">
+                        <p className="text-[#8A8F97] text-sm mb-2">Fotos</p>
+                        <div className="flex flex-wrap gap-2">
+                          {submission.fotos.map((foto, idx) => (
+                            <a key={foto} href={foto} target="_blank" rel="noopener noreferrer" className="block h-20 w-28 overflow-hidden rounded-lg border border-white/10">
+                              <img src={foto} alt={`Foto ${idx + 1} de la propiedad`} className="h-full w-full object-cover" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Características especiales */}
+                    {submission.caracteristicasEspeciales && submission.caracteristicasEspeciales.length > 0 && (
+                      <div className="mb-4">
+                        <p className="text-[#8A8F97] text-sm mb-2">Características especiales</p>
+                        <div className="flex flex-wrap gap-2">
+                          {submission.caracteristicasEspeciales.map((car, idx) => (
+                            <span key={idx} className="px-2 py-0.5 rounded-full text-xs border border-[var(--conectia-arcilla)]/30 text-[var(--conectia-arcilla)]">
+                              {car}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Actividades Recreativas */}
                     {submission.actividadesRecreativas && submission.actividadesRecreativas.length > 0 && (
                       <div className="mb-4">
@@ -448,14 +500,14 @@ export default function SolicitudesPropietariosPage() {
           </TabsContent>
 
           <TabsContent value="pending" className="space-y-4">
-            {OwnerSubmissionsStorage.getByStatus('pending').length === 0 ? (
+            {submissions.filter(s => s.status === 'pending').length === 0 ? (
               <div className="relative bg-white/[0.03] backdrop-blur-md border border-white/10 rounded-[24px] p-12 text-center">
                 <Clock className="h-12 w-12 text-[#4A4F57] mx-auto mb-3" />
                 <p className="text-white font-semibold mb-1">Sin solicitudes pendientes</p>
                 <p className="text-sm text-[#8A8F97]">No hay solicitudes esperando revisión</p>
               </div>
             ) : (
-              OwnerSubmissionsStorage.getByStatus('pending').map((submission) => (
+              submissions.filter(s => s.status === 'pending').map((submission) => (
                 <div key={submission.id} className="relative bg-white/[0.03] backdrop-blur-md border border-white/10 rounded-[24px] p-6">
                   <p className="text-yellow-400">Solicitud pendiente de revisión</p>
                 </div>
@@ -464,14 +516,14 @@ export default function SolicitudesPropietariosPage() {
           </TabsContent>
 
           <TabsContent value="contacted" className="space-y-4">
-            {OwnerSubmissionsStorage.getByStatus('contacted').length === 0 ? (
+            {submissions.filter(s => s.status === 'contacted').length === 0 ? (
               <div className="relative bg-white/[0.03] backdrop-blur-md border border-white/10 rounded-[24px] p-12 text-center">
                 <Phone className="h-12 w-12 text-[#4A4F57] mx-auto mb-3" />
                 <p className="text-white font-semibold mb-1">Sin contactados</p>
                 <p className="text-sm text-[#8A8F97]">No hay propietarios contactados aún</p>
               </div>
             ) : (
-              OwnerSubmissionsStorage.getByStatus('contacted').map((submission) => (
+              submissions.filter(s => s.status === 'contacted').map((submission) => (
                 <div key={submission.id} className="relative bg-white/[0.03] backdrop-blur-md border border-white/10 rounded-[24px] p-6">
                   <p className="text-blue-400">Propietario contactado</p>
                 </div>
@@ -480,14 +532,14 @@ export default function SolicitudesPropietariosPage() {
           </TabsContent>
 
           <TabsContent value="approved" className="space-y-4">
-            {OwnerSubmissionsStorage.getByStatus('approved').length === 0 ? (
+            {submissions.filter(s => s.status === 'approved').length === 0 ? (
               <div className="relative bg-white/[0.03] backdrop-blur-md border border-white/10 rounded-[24px] p-12 text-center">
                 <CheckCircle className="h-12 w-12 text-[#4A4F57] mx-auto mb-3" />
                 <p className="text-white font-semibold mb-1">Sin aprobados</p>
                 <p className="text-sm text-[#8A8F97]">No hay solicitudes aprobadas aún</p>
               </div>
             ) : (
-              OwnerSubmissionsStorage.getByStatus('approved').map((submission) => (
+              submissions.filter(s => s.status === 'approved').map((submission) => (
                 <div key={submission.id} className="relative bg-white/[0.03] backdrop-blur-md border border-white/10 rounded-[24px] p-6">
                   <p className="text-green-400">Solicitud aprobada</p>
                 </div>

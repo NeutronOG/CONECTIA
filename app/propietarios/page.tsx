@@ -41,7 +41,10 @@ import {
 } from "lucide-react"
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel"
 import Link from "next/link"
-import { OwnerSubmissionsStorage } from "@/lib/owner-submissions-storage"
+import { supabase } from "@/lib/supabase/client"
+import { CARACTERISTICAS_PROPIEDAD } from "@/lib/caracteristicas"
+import { ESTADOS_MX } from "@/lib/mexico"
+import { SelectorUbicacion } from "@/components/mapa"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
 import { useLanguage } from "@/lib/i18n"
@@ -72,6 +75,9 @@ export default function PropietariosPage() {
     fondo: '',
     address: '',
     city: '',
+    estado: '',
+    latitud: undefined as number | undefined,
+    longitud: undefined as number | undefined,
     neighborhood: '',
     postalCode: '',
     askingPrice: '',
@@ -275,7 +281,7 @@ export default function PropietariosPage() {
       return
     }
 
-    if (!formData.address || !formData.city || !formData.neighborhood) {
+    if (!formData.address || !formData.city || !formData.estado || !formData.neighborhood) {
       toast.error(t('propietarios.errors.locationRequired'))
       return
     }
@@ -298,8 +304,7 @@ export default function PropietariosPage() {
     setIsSubmitting(true)
 
     try {
-      // Guardar en localStorage
-      const submission = OwnerSubmissionsStorage.add({
+      const datos = {
         titulo: formData.titulo || undefined,
         propertyType: formData.propertyType,
         categoria: formData.categoria,
@@ -311,6 +316,9 @@ export default function PropietariosPage() {
         fondo: formData.fondo || undefined,
         address: formData.address,
         city: formData.city,
+        estado: formData.estado,
+        latitud: formData.latitud,
+        longitud: formData.longitud,
         neighborhood: formData.neighborhood,
         postalCode: formData.postalCode,
         askingPrice: formData.askingPrice,
@@ -321,7 +329,6 @@ export default function PropietariosPage() {
         amenities: formData.amenities,
         actividadesRecreativas: formData.actividadesRecreativas || undefined,
         caracteristicasEspeciales: formData.caracteristicasEspeciales || undefined,
-        photoCount: uploadedPhotos.length,
         ownerName: formData.ownerName,
         phone: formData.phone,
         email: formData.email,
@@ -332,7 +339,30 @@ export default function PropietariosPage() {
         terms: formData.terms,
         privacy: formData.privacy,
         estimatedValue: priceEstimate || undefined
+      }
+
+      // Las fotos se suben directo al almacenamiento con una URL firmada de un solo uso
+      const fotos: string[] = []
+      for (const foto of uploadedPhotos) {
+        const firma = await fetch('/api/propietarios/fotos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contentType: foto.type }),
+        })
+        const subida = await firma.json()
+        if (!firma.ok) throw new Error(subida.error)
+        const { error } = await supabase.storage.from('propiedades').uploadToSignedUrl(subida.path, subida.token, foto, { contentType: foto.type })
+        if (error) throw new Error(error.message)
+        fotos.push(subida.url)
+      }
+
+      const res = await fetch('/api/propietarios/solicitudes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ datos, fotos }),
       })
+      const submission = await res.json()
+      if (!res.ok) throw new Error(submission.error)
 
       setSubmissionId(submission.id)
       setSubmissionSuccess(true)
@@ -341,13 +371,10 @@ export default function PropietariosPage() {
         description: t('propietarios.success.toastDesc')
       })
 
-      // Simular envío a servidor (aquí podrías hacer un fetch a tu API)
-      console.log('Submission saved:', submission)
-
     } catch (error) {
       console.error('Error submitting form:', error)
       toast.error(t('propietarios.errors.submit'), {
-        description: t('propietarios.errors.tryAgain')
+        description: error instanceof Error && error.message ? error.message : t('propietarios.errors.tryAgain')
       })
     } finally {
       setIsSubmitting(false)
@@ -425,9 +452,6 @@ export default function PropietariosPage() {
               </Button>
             </div>
 
-            <p className="text-sm text-[#4A4F57] mt-8">
-              {t('propietarios.success.confirmation', { email: formData.email })}
-            </p>
           </CardContent>
         </Card>
       </div>
@@ -823,18 +847,28 @@ export default function PropietariosPage() {
                   <Label htmlFor="city" className="text-sm font-medium text-[#17313A] dark:text-[#EAE4DD]">
                     {l('Ciudad *', 'City *')}
                   </Label>
-                  <Select
+                  <Input
+                    id="city"
+                    placeholder={l('Ej: León', 'e.g. León')}
                     value={formData.city}
-                    onValueChange={(value) => setFormData(prev => ({...prev, city: value}))}
+                    onChange={(e) => setFormData(prev => ({...prev, city: e.target.value}))}
+                    className="bg-[#17313A]/5 dark:bg-white/5 border-[#17313A]/20 dark:border-white/20 text-[#17313A] dark:text-[#17313A] dark:text-white placeholder:text-[#4A4F57] focus:border-[var(--conectia-arcilla)] focus:ring-[var(--conectia-arcilla)]/20"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="estado" className="text-sm font-medium text-[#17313A] dark:text-[#EAE4DD]">
+                    {l('Estado *', 'State *')}
+                  </Label>
+                  <Select
+                    value={formData.estado}
+                    onValueChange={(value) => setFormData(prev => ({...prev, estado: value}))}
                   >
-                    <SelectTrigger className="bg-[#17313A]/5 dark:bg-white/5 border-[#17313A]/20 dark:border-white/20 text-[#17313A] dark:text-[#17313A] dark:text-white placeholder:text-[#4A4F57] focus:border-[var(--conectia-arcilla)] focus:ring-[var(--conectia-arcilla)]/20">
-                      <SelectValue placeholder={l('Selecciona la ciudad', 'Select a city')} />
+                    <SelectTrigger id="estado" className="bg-[#17313A]/5 dark:bg-white/5 border-[#17313A]/20 dark:border-white/20 text-[#17313A] dark:text-[#17313A] dark:text-white placeholder:text-[#4A4F57] focus:border-[var(--conectia-arcilla)] focus:ring-[var(--conectia-arcilla)]/20">
+                      <SelectValue placeholder={l('Selecciona el estado', 'Select a state')} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Ciudad de México">{l('Ciudad de México', 'Mexico City')}</SelectItem>
-                      <SelectItem value="León, Guanajuato">León, Guanajuato</SelectItem>
-                      <SelectItem value="Guadalajara">Guadalajara</SelectItem>
-                      <SelectItem value="Monterrey">Monterrey</SelectItem>
+                      {ESTADOS_MX.map(estado => <SelectItem key={estado} value={estado}>{estado}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
@@ -851,6 +885,18 @@ export default function PropietariosPage() {
                     className="bg-[#17313A]/5 dark:bg-[#17313A]/5 dark:bg-white/5 border-[#17313A]/20 dark:border-[#17313A]/20 dark:border-white/20 text-[#17313A] dark:text-[#17313A] dark:text-white placeholder:text-[#4A4F57] focus:border-[var(--conectia-arcilla)] focus:ring-[var(--conectia-arcilla)]/20"
                   />
                 </div>
+              </div>
+
+              <div className="mt-6 space-y-2">
+                <Label className="text-sm font-medium text-[#17313A] dark:text-[#EAE4DD]">
+                  {l('Ubicación en el mapa', 'Location on the map')}
+                </Label>
+                <SelectorUbicacion
+                  latitud={formData.latitud}
+                  longitud={formData.longitud}
+                  direccion={[formData.address, formData.neighborhood, formData.city, formData.estado].filter(Boolean).join(', ')}
+                  onCambio={(latitud, longitud) => setFormData(prev => ({ ...prev, latitud, longitud }))}
+                />
               </div>
             </div>
           )}
@@ -967,22 +1013,7 @@ export default function PropietariosPage() {
                     </Label>
                     <p className="text-xs text-[#4A4F57] mb-2">{l('Selecciona las características especiales de tu propiedad', 'Select your property’s special features')}</p>
                     <div className="grid grid-cols-2 gap-2">
-                      {[
-                        'Tinaco',
-                        'Aljibe',
-                        'Calentador solar',
-                        'Cisterna',
-                        'Tanque estacionario',
-                        'Sistema de purificación',
-                        'Instalación de gas',
-                        'Aire acondicionado',
-                        'Calefacción',
-                        'Ventanas de aluminio',
-                        'Loseta de alta calidad',
-                        'Mampostería',
-                        'Plafón',
-                        'Cloreto'
-                      ].map((caracteristica) => (
+                      {CARACTERISTICAS_PROPIEDAD.map((caracteristica) => (
                         <div
                           key={caracteristica}
                           onClick={() => handleCaracteristicaToggle(caracteristica)}

@@ -3,17 +3,25 @@ import type { Propiedad } from '@/data/propiedades'
 type PropertyRecord = Record<string, any>
 
 /**
- * Columnas agregadas en supabase/migrations/20261008_add_property_detail_fields.sql.
+ * Columnas agregadas en supabase/migrations/20261008_add_property_detail_fields.sql
+ * y 20261129_pendientes_reunion.sql.
  * Mientras una instalación no ejecute la migración, la API las descarta para
  * que el guardado del resto de la propiedad no falle.
  */
 export const EXTRA_PROPERTY_COLUMNS = [
   'colonia', 'ciudad', 'frente', 'fondo', 'amueblado',
   'antiguedad', 'gravamen', 'observaciones', 'amenidades',
+  'estado', 'latitud', 'longitud', 'acepta_infonavit',
 ] as const
 
 const textOrUndefined = (value: unknown) =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined
+
+const coordenada = (value: unknown, limite: number) => {
+  if (value === null || value === undefined || value === '') return undefined
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && Math.abs(parsed) <= limite ? parsed : undefined
+}
 
 const numberOrUndefined = (value: unknown) => {
   if (value === null || value === undefined || value === '') return undefined
@@ -33,6 +41,10 @@ export function extraFieldsFromRow(row: PropertyRecord): Partial<Propiedad> {
     gravamen: textOrUndefined(row.gravamen),
     observaciones: textOrUndefined(row.observaciones),
     amenidades: Array.isArray(row.amenidades) ? row.amenidades.filter((a: unknown) => typeof a === 'string') : undefined,
+    estado: textOrUndefined(row.estado),
+    latitud: coordenada(row.latitud, 90),
+    longitud: coordenada(row.longitud, 180),
+    aceptaInfonavit: row.acepta_infonavit === true,
   }
 }
 
@@ -50,6 +62,16 @@ export function extraFieldsToRow(source: Partial<Propiedad>): PropertyRecord {
   if (has('gravamen')) row.gravamen = textOrUndefined(source.gravamen) ?? null
   if (has('observaciones')) row.observaciones = textOrUndefined(source.observaciones) ?? null
   if (has('amenidades')) row.amenidades = source.amenidades || []
+  if (has('estado')) row.estado = textOrUndefined(source.estado) ?? null
+  // Latitud y longitud siempre van juntas
+  if (has('latitud') || has('longitud')) {
+    const latitud = coordenada(source.latitud, 90)
+    const longitud = coordenada(source.longitud, 180)
+    const completas = latitud !== undefined && longitud !== undefined
+    row.latitud = completas ? latitud : null
+    row.longitud = completas ? longitud : null
+  }
+  if (has('aceptaInfonavit')) row.acepta_infonavit = source.aceptaInfonavit === true
 
   return row
 }
@@ -62,17 +84,20 @@ export function isMissingExtraColumnError(error: { code?: string; message?: stri
     && EXTRA_PROPERTY_COLUMNS.some((column) => message.includes(`'${column}'`) || message.includes(`"${column}"`))
 }
 
-export function withoutExtraColumns(record: PropertyRecord) {
+/** Quita solo las columnas extra que el error dice que no existen (o todas si no las nombra). */
+export function withoutExtraColumns(record: PropertyRecord, error?: { message?: string } | null) {
   const copy = { ...record }
-  EXTRA_PROPERTY_COLUMNS.forEach((column) => delete copy[column])
+  const message = error?.message || ''
+  const faltantes = EXTRA_PROPERTY_COLUMNS.filter((column) => message.includes(`'${column}'`) || message.includes(`"${column}"`))
+  ;(faltantes.length ? faltantes : EXTRA_PROPERTY_COLUMNS).forEach((column) => delete copy[column])
   return copy
 }
 
-/** Dirección pública con colonia y ciudad, sin repetir partes ya incluidas en `ubicacion`. */
-export function formatPropertyLocation(property: Pick<Propiedad, 'ubicacion'> & Partial<Pick<Propiedad, 'colonia' | 'ciudad'>>) {
+/** Dirección pública con colonia, ciudad y estado, sin repetir partes ya incluidas en `ubicacion`. */
+export function formatPropertyLocation(property: Pick<Propiedad, 'ubicacion'> & Partial<Pick<Propiedad, 'colonia' | 'ciudad' | 'estado'>>) {
   const base = (property.ubicacion || '').trim()
   const lower = base.toLowerCase()
-  const extras = [property.colonia, property.ciudad]
+  const extras = [property.colonia, property.ciudad, property.estado]
     .map((part) => part?.trim())
     .filter((part): part is string => Boolean(part) && !lower.includes(part!.toLowerCase()))
   return [base, ...extras].filter(Boolean).join(', ')

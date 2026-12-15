@@ -70,10 +70,9 @@ async function persistWithSchemaCompatibility(
   let candidate = sanitizePropertyPersistenceInput(initialData)
   let categoryFallbackApplied = false
   let bonusFallbackApplied = false
-  let extraColumnsFallbackApplied = false
-
-  // Máximo cuatro intentos: normal y compatibilidad de categoría, bono y columnas nuevas.
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  // Intentos: normal, categoría, bono y una vez por cada columna extra que falte.
+  const maxAttempts = 3 + EXTRA_PROPERTY_COLUMNS.length
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const result = await mutation(candidate)
     if (!result.error) {
       return {
@@ -102,11 +101,12 @@ async function persistWithSchemaCompatibility(
       continue
     }
 
-    // Instalaciones sin la migración de ciudad, colonia, frente, fondo, etc.
-    if (!extraColumnsFallbackApplied && isMissingExtraColumnError(result.error)) {
-      console.warn('Faltan columnas de detalle en propiedades; ejecuta 20261008_add_property_detail_fields.sql')
-      candidate = withoutExtraColumns(candidate)
-      extraColumnsFallbackApplied = true
+    // Instalaciones sin alguna migración de columnas de detalle: se descarta solo la columna que falta
+    if (isMissingExtraColumnError(result.error)) {
+      console.warn('Faltan columnas de detalle en propiedades:', result.error?.message)
+      const siguiente = withoutExtraColumns(candidate, result.error)
+      if (Object.keys(siguiente).length === Object.keys(candidate).length) return result
+      candidate = siguiente
       continue
     }
 

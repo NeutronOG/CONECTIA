@@ -18,6 +18,7 @@ import { useLanguage } from "@/lib/i18n"
 import { useCurrency } from "@/lib/currency-provider"
 import { translatePropertyList, translatePropertyTitle, translatePropertyValue } from "@/lib/i18n/property-localization"
 import { formatPropertyLocation, isVideoUrl } from "@/lib/property-extra-fields"
+import { Mapa } from "@/components/mapa"
 
 interface PropertyDetailClientProps {
   propertyData: Propiedad | null
@@ -342,6 +343,8 @@ export function PropertyDetailClient({ propertyData: initialData, propertyId }: 
                     ...((propertyData.antiguedad || propertyData.detalles?.antiguedad) ? [{ label: t('propertyDetail.age'), value: translatePropertyValue(propertyData.antiguedad || propertyData.detalles!.antiguedad, language) }] : []),
                     ...(propertyData.colonia ? [{ label: es ? 'Colonia / Zona' : 'Neighborhood', value: propertyData.colonia }] : []),
                     ...(propertyData.ciudad ? [{ label: es ? 'Ciudad' : 'City', value: propertyData.ciudad }] : []),
+                    ...(propertyData.estado ? [{ label: es ? 'Estado' : 'State', value: propertyData.estado }] : []),
+                    ...(propertyData.aceptaInfonavit ? [{ label: 'Infonavit', value: es ? 'Acepta crédito Infonavit' : 'Accepts Infonavit credit' }] : []),
                     ...(propertyData.frente ? [{ label: es ? 'Frente' : 'Frontage', value: `${propertyData.frente} m` }] : []),
                     ...(propertyData.fondo ? [{ label: es ? 'Fondo' : 'Depth', value: `${propertyData.fondo} m` }] : []),
                     ...(propertyData.amueblado && furnishedLabels[propertyData.amueblado] ? [{ label: es ? 'Amueblado' : 'Furnished', value: furnishedLabels[propertyData.amueblado][es ? 0 : 1] }] : []),
@@ -381,6 +384,14 @@ export function PropertyDetailClient({ propertyData: initialData, propertyId }: 
                     <p className="text-sm text-[#6B7280] dark:text-[#B0ACA6] mt-1">{t('propertyDetail.locationDesc')}</p>
                   </div>
                 </div>
+                {propertyData.latitud !== undefined && propertyData.longitud !== undefined && (
+                  <div className="mt-4 overflow-hidden rounded-2xl border border-[#E5E7EB] dark:border-[#EAE4DD]/10" style={{ height: 320 }}>
+                    <Mapa
+                      altura={320}
+                      puntos={[{ id: propertyData.id, latitud: propertyData.latitud, longitud: propertyData.longitud, titulo: propertyData.titulo }]}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </div>

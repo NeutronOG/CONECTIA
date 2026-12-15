@@ -9,6 +9,10 @@ const EQUIPO = ['admin', 'asesor', 'empresa']
 const PUBLICAS: { ruta: string; metodos?: string[] }[] = [
   { ruta: '/api/auth/sesion' },
   { ruta: '/api/auth/registro', metodos: ['POST'] },
+  { ruta: '/api/geocode', metodos: ['POST'] },
+  { ruta: '/api/propietarios/solicitudes', metodos: ['POST'] },
+  { ruta: '/api/propietarios/fotos', metodos: ['POST'] },
+  { ruta: '/api/cron' },
   { ruta: '/api/propiedades', metodos: ['GET'] },
   { ruta: '/api/anuncios' },
   { ruta: '/api/contacto-asesor' },
@@ -36,6 +40,7 @@ const POR_ROL: { ruta: string; roles: string[]; metodos?: string[] }[] = [
   { ruta: '/api/solicitudes-propiedad', roles: [...EQUIPO, 'fotografo'] },
   { ruta: '/api/storage', roles: [...EQUIPO, 'fotografo'] },
   { ruta: '/api/broker', roles: ['broker'] },
+  { ruta: '/api/avisos', roles: [...EQUIPO, 'broker', 'fotografo'] },
 ]
 
 const coincide = (pathname: string, ruta: string) => pathname === ruta || pathname.startsWith(`${ruta}/`)
@@ -54,6 +59,9 @@ export function tieneAcceso(sesion: Sesion, pathname: string, metodo: string) {
 export const LIMITES: { ruta: string; porMinuto: number }[] = [
   { ruta: '/api/auth/sesion', porMinuto: 10 },
   { ruta: '/api/auth/registro', porMinuto: 5 },
+  { ruta: '/api/geocode', porMinuto: 20 },
+  { ruta: '/api/propietarios/solicitudes', porMinuto: 5 },
+  { ruta: '/api/propietarios/fotos', porMinuto: 40 },
   { ruta: '/api/contacto-asesor', porMinuto: 5 },
   { ruta: '/api/stripe/create-checkout-session', porMinuto: 10 },
   { ruta: '/api/ai/chat', porMinuto: 20 },

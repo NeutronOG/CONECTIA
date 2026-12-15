@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { randomBytes } from 'crypto'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
+import { completarVinculo } from '@/lib/telegram-avisos'
 
 export const maxDuration = 60
 
@@ -187,6 +188,16 @@ async function processUpdate(update: any) {
 
   if (!text.trim()) {
     await sendTelegramMessage(chatId, `👋 Hola <b>${firstName}</b>, por ahora solo puedo procesar mensajes de texto. Escríbeme tu consulta y con gusto te ayudo.`)
+    return
+  }
+
+  // Vínculo para recibir avisos: la liga del panel abre el bot con "/start <código>"
+  const vinculo = text.match(/^\/start\s+([\w-]{16,})$/)
+  if (vinculo) {
+    const email = await completarVinculo(vinculo[1], String(chatId))
+    await sendTelegramMessage(chatId, email
+      ? `✅ Listo, <b>${firstName}</b>. Aquí recibirás los avisos de CONECTIA para ${email}.`
+      : '⚠️ El enlace expiró o ya se usó. Genera uno nuevo desde tu panel en CONECTIA.')
     return
   }
 
