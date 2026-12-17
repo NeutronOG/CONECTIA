@@ -772,6 +772,11 @@ export default function PropietariosPage() {
                   <Popover open={neighborhoodOpen} onOpenChange={(open) => {
                     if (open) {
                       setNeighborhoodQuery(formData.neighborhood || '')
+                    } else if (neighborhoodQuery.trim() && neighborhoodQuery.trim() !== formData.neighborhood) {
+                      // Si escribió su colonia y cerró sin elegir, se queda con lo que escribió
+                      const custom = neighborhoodQuery.trim()
+                      setFormData(prev => ({ ...prev, neighborhood: custom }))
+                      if (formData.area) calculateEstimateFor(formData.area, custom)
                     }
                     setNeighborhoodOpen(open)
                   }}>
@@ -791,7 +796,7 @@ export default function PropietariosPage() {
                       align="start"
                       className="w-[--radix-popover-trigger-width] p-0"
                     >
-                      <Command>
+                      <Command shouldFilter={false}>
                         <CommandInput
                           placeholder={l('Buscar zona...', 'Search for an area...')}
                           value={neighborhoodQuery}
