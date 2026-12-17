@@ -952,6 +952,7 @@ export default function PropietariosPage() {
                         <SelectItem value="medium">{l('3-6 meses', '3–6 months')}</SelectItem>
                         <SelectItem value="flexible">{l('6-12 meses', '6–12 months')}</SelectItem>
                         <SelectItem value="patient">{l('Sin prisa, busco el mejor precio', 'No rush—I want the best price')}</SelectItem>
+                        <SelectItem value="no_aplica">{l('No aplica (renta)', 'Not applicable (rental)')}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -962,7 +963,12 @@ export default function PropietariosPage() {
                     </Label>
                     <Select
                       value={formData.tipoConsulta}
-                      onValueChange={(value) => setFormData(prev => ({ ...prev, tipoConsulta: value }))}
+                      onValueChange={(value) => setFormData(prev => ({
+                        ...prev,
+                        tipoConsulta: value,
+                        // En renta el tiempo de venta no aplica
+                        urgency: value === 'rentar' ? 'no_aplica' : prev.urgency === 'no_aplica' ? '' : prev.urgency,
+                      }))}
                     >
                       <SelectTrigger className="bg-[#17313A]/5 dark:bg-white/5 border-[#17313A]/20 dark:border-white/20 text-[#17313A] dark:text-[#17313A] dark:text-white placeholder:text-[#4A4F57] focus:border-[var(--conectia-arcilla)] focus:ring-[var(--conectia-arcilla)]/20">
                         <SelectValue placeholder={l('Selecciona una opción', 'Select an option')} />

@@ -109,6 +109,7 @@ export default function SolicitudesPropietariosPage() {
     medium: '3-6 meses',
     flexible: '6-12 meses',
     patient: 'Sin prisa',
+    no_aplica: 'No aplica (renta)',
   }
 
   const tipoConsultaLabels: Record<string, string> = {
